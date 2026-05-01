@@ -1,0 +1,33 @@
+column_name,type,description
+date,datetime,Date of booking (YYYY-MM-DD) — parsed to pandas datetime
+time,time,Time of booking (HH:MM:SS)
+booking_id,string,Unique booking identifier (example: CNR1721175)
+booking_status,category,Ride outcome: Success, Cancelled by Driver, Cancelled by Customer, Incomplete
+customer_id,string,Customer identifier
+vehicle_type,category,Vehicle product (Auto, Mini, Bike, Prime Sedan, etc.)
+pickup_location,category,Pickup area label (Area-1..Area-49)
+drop_location,category,Drop area label
+avg_vtat,float,Average VTAT (vehicle arrival time) in minutes — mean vehicle arrival wait for the trip
+avg_ctat,float,Average CTAT (customer wait/acceptance time) in minutes — used in VTAT/CTAT EDA
+cancelled_by_customer,int,Flag (1/0) indicating cancellation by customer
+cancel_reason_customer,string,Free-text reason provided by customer or 'Not Applicable'
+cancelled_by_driver,int,Flag (1/0) indicating cancellation by driver
+cancel_reason_driver,string,Free-text reason provided by driver or 'Not Applicable'
+incomplete_ride,int,Flag (1/0) indicating the ride was marked incomplete
+incomplete_reason,string,Free-text reason for incomplete ride or 'Not Applicable'
+booking_value,float,Booking fare in INR (NaN for non-successful rides)
+payment_method,category,Payment method (Wallet, Cash, Card, etc.)
+ride_distance,float,Ride distance (in km)
+driver_rating,float,Driver rating given by the customer (1–5); NaN for non-successful rides
+customer_rating,float,Customer rating given by the driver (1–5); NaN for non-successful rides
+hour,int,Hour of booking extracted from `time` (0–23)
+day_of_week,category,Weekday name derived from `date`
+day,int,Day of month derived from `date`
+time_of_day,category,Derived time bucket (Early Morning, Morning, Afternoon, Evening, Night, Late Night)
+is_successful,int,Derived flag: 1 if `booking_status == 'Success'`, else 0
+is_cancelled,int,Derived flag: 1 if `booking_status` indicates any cancellation, else 0
+cancellation_party,category,Derived label: 'Driver', 'Customer', 'Incomplete', or 'None'
+revenue_lost,float,Estimated revenue lost for non-successful rides — notebook uses dataset mean booking_value as proxy
+pickup_area_num,float,Numeric area id extracted from `pickup_location` (e.g., Area-3 -> 3)
+booking_value_outlier_flag,float,Outlier flag for `booking_value` (1.0 flagged, 0.0 not flagged, NaN if no value)
+ride_distance_outlier_flag,float,Outlier flag for `ride_distance` (1.0 flagged, 0.0 not flagged, NaN if no value)

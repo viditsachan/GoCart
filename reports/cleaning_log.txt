@@ -1,0 +1,131 @@
+Notebook: notebooks/02_cleaning_final.ipynb
+Purpose: Raw cleaning notebook log — sequence of cleaning steps and key code excerpts.
+
+-- Summary (raw actions performed) -------------------------------------------------
+- Renamed all columns to snake_case and fixed a double-space column name.
+- Parsed `date` to datetime and extracted `hour`, `day_of_week`, `day`, and derived `time_of_day` buckets (Early Morning, Morning, Afternoon, Evening, Night, Late Night).
+- Stripped leading/trailing whitespace from string columns: booking_status, vehicle_type, pickup_location, drop_location, payment_method, cancel_reason_customer, cancel_reason_driver, incomplete_reason.
+- Handled nulls:
+  - Left structural nulls (booking_value, ride_distance, avg_vtat, avg_ctat, driver_rating, customer_rating, payment_method) as NaN for non-successful rides.
+  - Filled reason columns (`cancel_reason_customer`, `cancel_reason_driver`, `incomplete_reason`) with 'Not Applicable'.
+- Cast flag columns to integers: `cancelled_by_customer`, `cancelled_by_driver`, `incomplete_ride`.
+- Investigated and dropped duplicate `booking_id` rows (133 duplicate IDs found in extraction). Kept the first occurrence.
+- Added derived columns: `is_successful`, `is_cancelled`, `cancellation_party`, `revenue_lost` (estimated using dataset mean fare), and `pickup_area_num` (numeric extraction from pickup_location).
+- Performed outlier detection on numeric columns (IQR method) and flagged outliers for `booking_value` and `ride_distance` (did not remove rows).
+- Validated shapes (original vs cleaned), remaining nulls and `booking_status` counts.
+- Saved cleaned CSV to `data/processed/ola_bengaluru_cleaned.csv`.
+
+-- Key code excerpts (verbatim) --------------------------------------------------
+# Column rename
+
+```python
+df.columns = [
+    'date', 'time', 'booking_id', 'booking_status', 'customer_id',
+    'vehicle_type', 'pickup_location', 'drop_location',
+    'avg_vtat', 'avg_ctat',
+    'cancelled_by_customer', 'cancel_reason_customer',
+    'cancelled_by_driver', 'cancel_reason_driver',
+    'incomplete_ride', 'incomplete_reason',
+    'booking_value', 'payment_method',
+    'ride_distance', 'driver_rating', 'customer_rating'
+]
+```
+
+# Parse date/time and add features
+
+```python
+df['date'] = pd.to_datetime(df['date'], format='%d/%m/%Y')
+df['hour'] = pd.to_datetime(df['time'], format='%H:%M:%S').dt.hour
+df['day_of_week'] = df['date'].dt.day_name()
+df['day'] = df['date'].dt.day
+
+def time_bucket(hour):
+    if 5 <= hour < 9:    return 'Early Morning'
+    elif 9 <= hour < 12: return 'Morning'
+    elif 12 <= hour < 16: return 'Afternoon'
+    elif 16 <= hour < 20: return 'Evening'
+    elif 20 <= hour < 24: return 'Night'
+    else:                 return 'Late Night'
+
+df['time_of_day'] = df['hour'].apply(time_bucket)
+```
+
+# Strip whitespace
+
+```python
+str_cols = ['booking_status', 'vehicle_type', 'pickup_location', 'drop_location',
+            'payment_method', 'cancel_reason_customer', 'cancel_reason_driver', 'incomplete_reason']
+
+for col in str_cols:
+    df[col] = df[col].str.strip()
+```
+
+# Fill reason nulls
+
+```python
+df['cancel_reason_customer'] = df['cancel_reason_customer'].fillna('Not Applicable')
+df['cancel_reason_driver'] = df['cancel_reason_driver'].fillna('Not Applicable')
+df['incomplete_reason'] = df['incomplete_reason'].fillna('Not Applicable')
+```
+
+# Dtype fixes
+
+```python
+df['cancelled_by_customer'] = df['cancelled_by_customer'].astype(int)
+df['cancelled_by_driver'] = df['cancelled_by_driver'].astype(int)
+df['incomplete_ride'] = df['incomplete_ride'].astype(int)
+```
+
+# Drop duplicate booking_id (keep first)
+
+```python
+before = len(df)
+df = df.drop_duplicates(subset='booking_id', keep='first')
+after = len(df)
+print(f'rows before: {before:,}')
+print(f'rows after : {after:,}')
+print(f'dropped    : {before - after}')
+```
+
+# Derived columns
+
+```python
+df['is_successful'] = (df['booking_status'] == 'Success').astype(int)
+df['is_cancelled'] = df['booking_status'].isin(['Cancelled by Driver', 'Cancelled by Customer']).astype(int)
+
+def cancel_party(row):
+    if row['booking_status'] == 'Cancelled by Driver':   return 'Driver'
+    elif row['booking_status'] == 'Cancelled by Customer': return 'Customer'
+    elif row['booking_status'] == 'Incomplete':           return 'Incomplete'
+    else:                                                  return 'None'
+
+df['cancellation_party'] = df.apply(cancel_party, axis=1)
+
+avg_fare = df['booking_value'].mean()
+df['revenue_lost'] = df.apply(lambda r: round(avg_fare, 2) if r['is_successful'] == 0 else 0, axis=1)
+
+df['pickup_area_num'] = df['pickup_location'].str.extract(r'(\d+)').astype(float)
+```
+
+# Outlier flagging (IQR)
+
+```python
+for col in ['booking_value', 'ride_distance']:
+    Q1 = df[col].quantile(0.25)
+    Q3 = df[col].quantile(0.75)
+    IQR = Q3 - Q1
+    lower, upper = Q1 - 1.5*IQR, Q3 + 1.5*IQR
+    flag_col = f'{col}_outlier_flag'
+    df[flag_col] = ((df[col] < lower) | (df[col] > upper)).astype(float)
+    df.loc[df[col].isnull(), flag_col] = np.nan
+```
+
+# Save cleaned file
+
+```python
+CLEAN_PATH = '/content/ola_bengaluru_cleaned.csv'
+df.to_csv(CLEAN_PATH, index=False)
+print(f'saved to: {CLEAN_PATH}')
+```
+
+-- End of cleaning log -----------------------------------------------------------
